@@ -58,6 +58,7 @@ XCODE_CLOUD_APP_ID=15368 reject GitHub verify
 CLOUD_NAMES='["phone"]' reject 両OS verify
 EXTRA='[{"id":9,"name":"phone","conclusion":"failure"}]' reject 最新の検査 verify
 CHECK_HEAD=$BASE reject 最新の検査 verify
+CLOSED_CHECKS=true reject 両コミット verify
 PRIOR=failure CLOUD_NAMES=$XCODE_FULL_CHECKS accept development full
 FILES='[{"filename":"README.md","status":"modified"}]' accept development docs
 for change in \
@@ -75,6 +76,10 @@ MERGED_TREE=$BASE reject 親コミット verify
 EXPIRED=true reject 検査記録 verify
 ATTEMPT=2 reject 検査記録 verify
 accept merged development
+CLOSED_CHECKS=true accept merged development
+CLOSED_CHECKS=true CHECK_TIME=tomorrow reject 検査記録 verify
+CLOSED_CHECKS=true EXPIRED=true reject 検査記録 verify
+LINKED_PR=8 reject 両コミット verify
 GITHUB_RUN_ATTEMPT=2 reject 最新の検査 verify
 GITHUB_RUN_ATTEMPT=2 CHECK_HEAD=$GITHUB_SHA CLOUD_NAMES=$XCODE_FULL_CHECKS accept merged full
 
@@ -82,6 +87,7 @@ export GITHUB_REF_NAME=main BRANCH=release/1.2.3-rc.1 GITHUB_EVENT_NAME=pull_req
 export GITHUB_RUN_ID=30 PR_RUNS='[]' CLOUD_NAMES=$XCODE_RELEASE_CHECKS
 request true
 PRIOR=failure reject 合格記録 verify
+CLOSED_CHECKS=true reject 両コミット verify
 accept candidate release
 export PR_RUNS='[30]'
 approval=$(bash ci/candidate.sh "$GITHUB_REPOSITORY" 7)
@@ -105,6 +111,10 @@ export GITHUB_EVENT_NAME=push GITHUB_RUN_ID=34 PR_RUNS='[30,31,32]'
 request false
 APPROVAL=stale reject 実機承認 verify
 accept merged release
+CLOSED_CHECKS=true accept merged release
+CLOSED_CHECKS=true APPROVAL=stale reject 実機承認 verify
+CLOSED_CHECKS=true CHECK_TIME=tomorrow reject 検査記録 verify
+LINKED_PR=8 reject 両コミット verify
 echo 'CI verification tests passed.'
 
 mkdir "$scratch/local"

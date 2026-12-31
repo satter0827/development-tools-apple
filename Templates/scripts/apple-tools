@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+revision=$(cat "$root/.apple-tools-version")
+case "$revision" in ''|*[!0-9a-f]*) exit 2 ;; esac
+test "${#revision}" -eq 40
+if [ -n "${APPLE_TOOLS_PATH:-}" ]; then
+    tools=$APPLE_TOOLS_PATH
+else
+    parent=$root/.build/apple-tools
+    tools=$parent/$revision
+    if [ ! -d "$tools/package" ]; then
+        mkdir -p "$tools"
+        work=$(mktemp -d "$tools/.install.XXXXXXXX")
+        trap 'rm -rf -- "$work"' EXIT
+        git init -q "$work/source"
+        git -C "$work/source" fetch -q --no-tags --depth=1 https://github.com/satter0827/development-tools-apple.git "$revision"
+        git -C "$work/source" checkout -q --detach "$revision"
+        # Publish a complete checkout in one step. Do not follow a concurrent winner's link.
+        trap - EXIT
+        if ! ln -sn "$(basename "$work")/source" "$tools/package" 2>/dev/null; then
+            rm -rf -- "$work"
+            test -d "$tools/package"
+        fi
+    fi
+    tools=$tools/package
+fi
+if [ -z "${APPLE_TOOLS_PATH:-}" ] || [ -n "${CI:-}" ]; then
+    test "$(git -C "$tools" rev-parse HEAD)" = "$revision"
+    test -z "$(git -C "$tools" status --porcelain --untracked-files=all)"
+fi
+if [ "$#" -eq 1 ] && [ "$1" = check ]; then
+    exec bash "$tools/ci/local-check.sh"
+fi
+scratch=$tools/.build/cli
+swift build --scratch-path "$scratch" -j "${APPLE_TOOLS_JOBS:-2}" --package-path "$tools" --product apple-tools >&2
+exec "$scratch/debug/apple-tools" "$@"

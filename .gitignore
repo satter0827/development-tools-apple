@@ -11,3 +11,12 @@ xcuserdata/
 *.key
 *.pem
 *.mobileprovision
+*.provisionprofile
+*.pfx
+*.xcarchive/
+*.ipa
+*.dSYM/
+
+*.profraw
+*.profdata
+.vscode/

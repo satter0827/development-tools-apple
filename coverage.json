@@ -1,0 +1,4 @@
+{
+  "sources": ["Sources/*.swift"],
+  "groups": [{"name": "DevelopmentTools", "minimum": 85, "include": ["Sources/*.swift"]}]
+}

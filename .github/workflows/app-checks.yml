@@ -1,0 +1,80 @@
+name: App checks
+
+on: workflow_call
+
+permissions: {}
+
+concurrency:
+  group: app-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # GitHub.com supplies job.workflow_sha for the called workflow. Read it as
+  # JSON until actionlint knows this field. Never fall back to a default branch.
+  metadata:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: satter0827/development-tools-apple
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha || 'missing-workflow-sha' }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: product
+          fetch-depth: 2
+          persist-credentials: false
+      - working-directory: product
+        env:
+          APPLE_TOOLS_PATH: ${{ github.workspace }}/tools
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TOOLS_SHA: ${{ fromJSON(toJSON(job)).workflow_sha || 'missing-workflow-sha' }}
+        run: |
+          test "$(cat .apple-tools-version)" = "$TOOLS_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          git cat-file -e "$HEAD_SHA^{commit}"
+          swift --version
+          make check-metadata
+
+  verify:
+    name: >-
+      ${{ github.event_name == 'push' && 'post-merge' ||
+          github.base_ref == 'main' && (github.event.pull_request.draft && 'candidate' || 'release-checks') ||
+          github.event.pull_request.draft && 'draft-checks' || 'development-checks' }}
+    needs: metadata
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: satter0827/development-tools-apple
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha || 'missing-workflow-sha' }}
+          persist-credentials: false
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOOLS_SHA: ${{ fromJSON(toJSON(job)).workflow_sha || 'missing-workflow-sha' }}
+          METADATA_RESULT: ${{ needs.metadata.result }}
+          XCODE_CLOUD_APP_ID: ${{ vars.XCODE_CLOUD_APP_ID }}
+          XCODE_DEVELOPMENT_CHECKS: ${{ vars.XCODE_DEVELOPMENT_CHECKS }}
+          XCODE_FULL_CHECKS: ${{ vars.XCODE_FULL_CHECKS }}
+          XCODE_RELEASE_CHECKS: ${{ vars.XCODE_RELEASE_CHECKS }}
+          DEVICE_APPROVAL_APP_ID: ${{ vars.DEVICE_APPROVAL_APP_ID }}
+        run: bash ci/checks.sh verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.proof.outputs.name }}
+          path: ${{ runner.temp }}/proof.json
+          if-no-files-found: error

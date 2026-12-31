@@ -40,13 +40,17 @@ test "${CI_XCODEBUILD_EXIT_CODE:?}" = 0
 case "${CI_XCODEBUILD_ACTION:?}" in
     build-for-testing) exit 0 ;;
     test-without-building)
-        cd "${CI_TEST_PRODUCTS_PATH:?}/Verification"
+        tool=$(find "${CI_TEST_PRODUCTS_PATH:?}" -type f -path '*/Verification/apple-tools')
+        test -x "$tool"
+        cd "${tool%/*}"
         ./apple-tools verify-tests "${CI_RESULT_BUNDLE_PATH:?}" required-tests Development 'iOS Simulator' ;;
     *) exit 2 ;;
 esac
 ```
 
 この例はリポジトリ直下にプロジェクトを置く場合のiPhoneの日常検査用です。アプリごとに作業場所、必須一覧、テスト構成、対象OSを指定します。
+
+手元でも `xcodebuild build-for-testing` に `-testProductsPath` を指定し、生成した `.xctestproducts` を使って照合します。検査ツールはパッケージの中から探します。格納先の深さや番号は固定せず、見つからないときや複数あるときは検査を止めます。
 
 ## 必須テストとカバレッジ
 

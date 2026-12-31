@@ -10,24 +10,18 @@ else
     parent=$root/.build/apple-tools
     tools=$parent/$revision
     if [ ! -d "$tools/package" ]; then
-        mkdir -p "$parent"
-        work=$(mktemp -d "$parent/.install.XXXXXXXX")
+        mkdir -p "$tools"
+        work=$(mktemp -d "$tools/.install.XXXXXXXX")
         trap 'rm -rf -- "$work"' EXIT
         git init -q "$work/source"
         git -C "$work/source" fetch -q --no-tags --depth=1 https://github.com/satter0827/development-tools-apple.git "$revision"
         git -C "$work/source" checkout -q --detach "$revision"
-        # Publish only a complete checkout. A simultaneous installer may have finished first.
-        if ! mkdir "$tools" 2>/dev/null; then
-            for delay in 1 2 3; do
-                if [ -d "$tools/package" ]; then break; fi
-                sleep "$delay"
-            done
-            test -d "$tools/package"
-        else
-            mv "$work/source" "$tools/package"
-        fi
-        rm -rf -- "$work"
+        # Publish a complete checkout in one step. Do not follow a concurrent winner's link.
         trap - EXIT
+        if ! ln -sn "$(basename "$work")/source" "$tools/package" 2>/dev/null; then
+            rm -rf -- "$work"
+            test -d "$tools/package"
+        fi
     fi
     tools=$tools/package
 fi

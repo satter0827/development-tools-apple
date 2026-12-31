@@ -13,6 +13,7 @@ check: lint
 	LLVM_PROFILE_FILE=/dev/null .build/debug/apple-tools docs
 	bash ci/test.sh
 	bash ci/tests/nightly.sh
+	bash ci/tests/cache.sh
 
 check-full: check
 	scripts/test-install

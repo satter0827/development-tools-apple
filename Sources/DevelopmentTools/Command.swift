@@ -1,0 +1,54 @@
+import Foundation
+
+#if canImport(Darwin)
+  import Darwin
+#else
+  import Glibc
+#endif
+
+struct Failure: Error, CustomStringConvertible {
+  let description: String
+  init(_ message: String) { description = message }
+}
+
+func require(_ condition: Bool, _ message: String) throws {
+  if !condition { throw Failure(message) }
+}
+
+func output(_ arguments: [String]) throws -> Data {
+  let process = Process()
+  process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+  process.arguments = arguments
+  let pipe = Pipe()
+  process.standardOutput = pipe
+  try process.run()
+  let data = pipe.fileHandleForReading.readDataToEndOfFile()
+  process.waitUntilExit()
+  try require(
+    process.terminationStatus == 0, "\(arguments.prefix(2).joined(separator: " ")) に失敗しました。")
+  return data
+}
+
+@main
+enum Command {
+  static let help = """
+    apple-tools with-simulator -- <command> [arguments...]
+    apple-tools docs
+    apple-tools coverage <policy.json> <report> [...]
+    apple-tools verify-tests <result.xcresult> <required.txt>
+    """
+  static func main() {
+    do {
+      let args = Array(CommandLine.arguments.dropFirst())
+      switch args.first {
+      case "with-simulator" where args.count > 2 && args[1] == "--":
+        exit(try Simulator().run(Array(args.dropFirst(2))))
+      case "--help", "-h": print(help)
+      default: throw Failure(help)
+      }
+    } catch {
+      FileHandle.standardError.write(Data("apple-tools: \(error)\n".utf8))
+      exit(1)
+    }
+  }
+}

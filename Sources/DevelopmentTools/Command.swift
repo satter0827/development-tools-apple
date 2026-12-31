@@ -35,7 +35,7 @@ enum Command {
     apple-tools with-simulator -- <command> [arguments...]
     apple-tools docs
     apple-tools coverage <policy.json> <report> [...]
-    apple-tools verify-tests <result.xcresult> <required.txt>
+    apple-tools verify-tests <result.xcresult> <required.txt> <configuration> <platform>
     apple-tools verify-bundle <app> [symbols.dSYM]
     """
   static func main() {
@@ -66,12 +66,18 @@ enum Command {
       try ReleaseBundle(read: read).verify(
         app: URL(fileURLWithPath: args[1]),
         symbols: args.count == 3 ? URL(fileURLWithPath: args[2]) : nil)
-    case "verify-tests" where args.count == 3:
-      let data = try read([
-        "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", args[1],
-      ])
-      let report = try JSONDecoder().decode(TestReport.self, from: data)
+    case "verify-tests" where args.count == 5:
+      func load<T: Decodable>(_ type: T.Type, _ section: String) throws -> T {
+        let data = try read([
+          "xcrun", "xcresulttool", "get", "test-results", section, "--path", args[1],
+        ])
+        return try JSONDecoder().decode(type, from: data)
+      }
+      let report = try load(TestReport.self, "tests")
       let total = try report.verify(String(contentsOfFile: args[2], encoding: .utf8))
+      try load(TestSummary.self, "summary").verify(
+        count: total, configuration: args[3], platform: args[4],
+        simulator: ProcessInfo.processInfo.environment["SIMULATOR_ID"])
       print("テスト合格", total)
     case "docs" where args.count == 1:
       try Documentation.verify(trackedFiles()) { try String(contentsOfFile: $0, encoding: .utf8) }

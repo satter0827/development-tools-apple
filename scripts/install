@@ -6,7 +6,40 @@ revision=$(git -C "$base" rev-parse HEAD)
 dest=$(git -C "$1" rev-parse --show-toplevel)
 test "$dest" != "$base"
 git -C "$base" diff --quiet HEAD -- ci/consumer.yml Templates/scripts/apple-tools
+cd "$dest"
+for path in scripts .github .github/workflows scripts/apple-tools .github/workflows/checks.yml .apple-tools-version; do
+    if [ -L "$path" ]; then echo "リンクを更新できません。$path" >&2; exit 1; fi
+done
+for path in scripts/apple-tools .github/workflows/checks.yml .apple-tools-version; do
+    if [ -e "$path" ] && [ ! -f "$path" ]; then echo "ファイルを確認してください。$path" >&2; exit 1; fi
+done
+stage=$(mktemp -d "$dest/.apple-install.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+prepare() {
+    git -C "$base" show "$1:Templates/scripts/apple-tools" > "$stage/$2-tools"
+    git -C "$base" show "$1:ci/consumer.yml" > "$stage/$2-template"
+    sed "s/TOOLS_REVISION/$1/" "$stage/$2-template" > "$stage/$2-checks"
+}
+prepare "$revision" new
+if [ -f .apple-tools-version ]; then
+    previous=$(cat .apple-tools-version)
+    printf '%s\n' "$previous" | grep -Eq '^[0-9a-f]{40}$'
+    test "${#previous}" = 40
+    printf '%s\n' "$previous" > "$stage/old-version"
+    cmp -s .apple-tools-version "$stage/old-version"
+    prepare "$previous" old
+fi
+check_existing() {
+    if [ -e "$1" ] && ! cmp -s "$1" "$stage/new-$2" && ! cmp -s "$1" "$stage/old-$2"; then
+        echo "独自の変更があります。更新前に内容を確認してください。$1" >&2
+        exit 1
+    fi
+}
+check_existing scripts/apple-tools tools
+check_existing .github/workflows/checks.yml checks
+chmod 755 "$stage/new-tools"
+printf '%s\n' "$revision" > "$stage/new-version"
 mkdir -p "$dest/scripts" "$dest/.github/workflows"
-install -m 755 "$base/Templates/scripts/apple-tools" "$dest/scripts/apple-tools"
-sed "s/TOOLS_REVISION/$revision/" "$base/ci/consumer.yml" > "$dest/.github/workflows/checks.yml"
-printf '%s\n' "$revision" > "$dest/.apple-tools-version"
+mv "$stage/new-tools" scripts/apple-tools
+mv "$stage/new-checks" .github/workflows/checks.yml
+mv "$stage/new-version" .apple-tools-version

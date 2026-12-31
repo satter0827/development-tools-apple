@@ -1,5 +1,34 @@
 import Foundation
 
+struct TestSummary: Decodable {
+  struct Destination: Decodable {
+    struct Device: Decodable { let deviceId, platform: String }
+    struct Configuration: Decodable { let configurationName: String }
+    let device: Device
+    let testPlanConfiguration: Configuration
+  }
+  struct Warning: Decodable {}
+  let result: String
+  let totalTestCount, passedTests, failedTests, skippedTests, expectedFailures: Int
+  let runtimeWarnings: [Warning]
+  let devicesAndConfigurations: [Destination]
+
+  func verify(count: Int, configuration: String, platform: String, simulator: String?) throws {
+    try require(
+      count > 0 && totalTestCount == count && passedTests == count && result == "Passed"
+        && failedTests == 0 && skippedTests == 0 && expectedFailures == 0
+        && runtimeWarnings.isEmpty,
+      "テストの件数、合否、実行時の警告を確認してください。")
+    guard devicesAndConfigurations.count == 1, let target = devicesAndConfigurations.first,
+      !configuration.isEmpty, target.testPlanConfiguration.configurationName == configuration,
+      !platform.isEmpty, target.device.platform == platform, !target.device.deviceId.isEmpty
+    else { throw Failure("実行先またはテスト構成が一致しません。") }
+    if platform == "iOS Simulator", let simulator {
+      try require(target.device.deviceId == simulator, "選択したシミュレータの結果を指定してください。")
+    }
+  }
+}
+
 struct TestReport: Decodable {
   struct Node: Decodable {
     let nodeType: String
@@ -45,6 +74,7 @@ struct TestReport: Decodable {
         (2...3).contains(count) && found.count == 1 && matched.insert(found[0]).inserted,
         "必須テストの合格を一意に確認できません。\(name)")
     }
+    try require(matched.count == tests.count, "必須一覧にないテストが実行されました。")
     return tests.count
   }
 }

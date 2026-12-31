@@ -16,5 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - run: scripts/scan-secrets .
+      - run: bash ci/tests/secrets.sh
       - run: swift --version
       - run: make release

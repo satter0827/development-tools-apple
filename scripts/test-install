@@ -6,8 +6,23 @@ trap 'rm -rf -- "$temp"' EXIT
 project=$temp/example
 git init -q -b develop "$project"
 git -C "$base" archive HEAD:Templates | tar xf - -C "$project"
+mkdir -p "$project/.github/workflows"
+printf 'user workflow\n' > "$project/.github/workflows/checks.yml"
+if "$base/scripts/install" "$project"; then exit 1; fi
+grep -Fx 'user workflow' "$project/.github/workflows/checks.yml"
+test ! -e "$project/.apple-tools-version"
+mv "$project/.github/workflows/checks.yml" "$temp/original"
+ln -s "$temp/original" "$project/.apple-tools-version"
+if "$base/scripts/install" "$project"; then exit 1; fi
+test ! -e "$project/.github/workflows/checks.yml"
+grep -Fx 'user workflow' "$temp/original"
+unlink "$project/.apple-tools-version"
 "$base/scripts/install" "$project"
 git -C "$project" add .
+printf 'custom\n' >> "$project/scripts/apple-tools"
+if "$base/scripts/install" "$project"; then exit 1; fi
+tail -1 "$project/scripts/apple-tools" | grep -Fx custom
+git -C "$project" checkout -- scripts/apple-tools
 if [ "$#" -eq 1 ]; then
     git clone --quiet --no-checkout --local "$base" "$temp/previous"
     git -C "$temp/previous" checkout --quiet --detach "$1"

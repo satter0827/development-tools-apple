@@ -18,6 +18,40 @@ scripts/apple-tools with-simulator -- sh -c 'xcrun simctl getenv "$SIMULATOR_ID"
 
 ロックはユーザー単位で、同一端末の検査を直列化します。既に起動中の端末はそのままにし、検査のために起動した端末は終了します。端末を作成、初期化、削除しません。ロックの待機は `SIMULATOR_LOCK_TIMEOUT` で既定600秒、起動待機は `SIMULATOR_BOOT_TIMEOUT` で既定180秒です。ビルドと集計をロックの外に置きます。
 
+## Xcode Cloudでテストを引き渡す
+
+テストのビルドと実行では作業場所が変わります。[カスタムスクリプトで作ったファイル](https://developer.apple.com/documentation/xcode/writing-custom-build-scripts)は次の工程で使える保証がないため、検査ツールと必須一覧をテストターゲットのビルド成果物にします。
+
+テストターゲットの「Build Phases」に「Run Script」を追加し、出力に `$(BUILD_DIR)/Verification/apple-tools` と `$(BUILD_DIR)/Verification/required-tests` を指定します。検査内容が切り替わる場合は毎回実行します。アプリ本体には追加しません。
+
+```sh
+set -eu
+if [ "${CI_XCODE_CLOUD:-}" = TRUE ]; then
+    cd "$SRCROOT"
+    scripts/apple-tools stage-tests App/required-tests
+fi
+```
+
+テスト実行後は `ci_scripts/ci_post_xcodebuild.sh` で[テスト用の成果物](https://developer.apple.com/documentation/xcode/environment-variable-reference)を参照します。
+
+```sh
+set -eu
+test "${CI_XCODEBUILD_EXIT_CODE:?}" = 0
+case "${CI_XCODEBUILD_ACTION:?}" in
+    build-for-testing) exit 0 ;;
+    test-without-building)
+        tool=$(find "${CI_TEST_PRODUCTS_PATH:?}" -type f -path '*/Verification/apple-tools')
+        test -x "$tool"
+        cd "${tool%/*}"
+        ./apple-tools verify-tests "${CI_RESULT_BUNDLE_PATH:?}" required-tests Development 'iOS Simulator' ;;
+    *) exit 2 ;;
+esac
+```
+
+この例はリポジトリ直下にプロジェクトを置く場合のiPhoneの日常検査用です。アプリごとに作業場所、必須一覧、テスト構成、対象OSを指定します。
+
+手元でも `xcodebuild build-for-testing` に `-testProductsPath` を指定し、生成した `.xctestproducts` を使って照合します。検査ツールはパッケージの中から探します。格納先の深さや番号は固定せず、見つからないときや複数あるときは検査を止めます。
+
 ## 必須テストとカバレッジ
 
 ```sh

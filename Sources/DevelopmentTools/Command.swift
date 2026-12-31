@@ -39,35 +39,38 @@ enum Command {
     """
   static func main() {
     do {
-      let args = Array(CommandLine.arguments.dropFirst())
-      switch args.first {
-      case "with-simulator" where args.count > 2 && args[1] == "--":
-        exit(try Simulator().run(Array(args.dropFirst(2))))
-      case "coverage" where args.count >= 3:
-        let policy = try JSONDecoder().decode(
-          Policy.self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
-        var coverage = try Coverage(
-          policy: policy, files: trackedFiles(),
-          root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true))
-        for path in args.dropFirst(2) {
-          try coverage.ingest(Data(contentsOf: URL(fileURLWithPath: path)))
-        }
-        for line in try coverage.evaluate() { print(line) }
-      case "verify-tests" where args.count == 3:
-        let data = try output([
-          "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", args[1],
-        ])
-        let report = try JSONDecoder().decode(TestReport.self, from: data)
-        let total = try report.verify(String(contentsOfFile: args[2], encoding: .utf8))
-        print("テスト合格", total)
-      case "docs" where args.count == 1:
-        try Documentation.verify(trackedFiles()) { try String(contentsOfFile: $0, encoding: .utf8) }
-      case "--help", "-h": print(help)
-      default: throw Failure(help)
-      }
+      exit(try run(Array(CommandLine.arguments.dropFirst())))
     } catch {
       FileHandle.standardError.write(Data("apple-tools: \(error)\n".utf8))
       exit(1)
     }
+  }
+  static func run(_ args: [String], read: ([String]) throws -> Data = output) throws -> Int32 {
+    switch args.first {
+    case "with-simulator" where args.count > 2 && args[1] == "--":
+      return try Simulator().run(Array(args.dropFirst(2)))
+    case "coverage" where args.count >= 3:
+      let policy = try JSONDecoder().decode(
+        Policy.self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
+      var coverage = try Coverage(
+        policy: policy, files: trackedFiles(),
+        root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true))
+      for path in args.dropFirst(2) {
+        try coverage.ingest(Data(contentsOf: URL(fileURLWithPath: path)))
+      }
+      for line in try coverage.evaluate() { print(line) }
+    case "verify-tests" where args.count == 3:
+      let data = try read([
+        "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", args[1],
+      ])
+      let report = try JSONDecoder().decode(TestReport.self, from: data)
+      let total = try report.verify(String(contentsOfFile: args[2], encoding: .utf8))
+      print("テスト合格", total)
+    case "docs" where args.count == 1:
+      try Documentation.verify(trackedFiles()) { try String(contentsOfFile: $0, encoding: .utf8) }
+    case "--help", "-h": print(help)
+    default: throw Failure(help)
+    }
+    return 0
   }
 }

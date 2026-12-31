@@ -62,3 +62,26 @@ func rejectIncompleteReports(_ report: String) throws {
   try coverage.ingest(Data(#"{"lines":{"other":{"1":1}}}"#.utf8))
   #expect(throws: Failure.self) { try coverage.evaluate() }
 }
+
+@Test func compilerSummaryCanIncludeOverlappingRegions() throws {
+  var coverage = try sample()
+  try coverage.ingest(
+    Data(
+      #"{"data":[{"files":[{"filename":"a.swift","summary":{"lines":{"count":4,"covered":4}}}]}]}"#
+        .utf8))
+  #expect(try coverage.evaluate().first?.contains("4/4") == true)
+}
+
+@Test func checkRepositoryCoverageCommand() throws {
+  let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  let policy = file.appendingPathExtension("json")
+  defer {
+    try? FileManager.default.removeItem(at: file)
+    try? FileManager.default.removeItem(at: policy)
+  }
+  try
+    #"{"sources":["Package.swift"],"groups":[{"name":"Test","minimum":100,"include":["Package.swift"]}]}"#
+    .write(to: policy, atomically: true, encoding: .utf8)
+  try #"{"lines":{"Package.swift":{"1":1}}}"#.write(to: file, atomically: true, encoding: .utf8)
+  #expect(try Command.run(["coverage", policy.path, file.path]) == 0)
+}

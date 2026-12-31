@@ -41,3 +41,18 @@ import Testing
   }
   #expect(throws: Failure.self) { try Documentation.verify([]) { _ in "" } }
 }
+
+@Test func commandInputs() throws {
+  let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try "Flow/testStart".write(to: file, atomically: true, encoding: .utf8)
+  defer { try? FileManager.default.removeItem(at: file) }
+  let data = Data(
+    #"{"testNodes":[{"nodeType":"Test Case","result":"Passed","nodeIdentifier":"Flow/testStart()"}]}"#
+      .utf8)
+  #expect(
+    try Command.run(["verify-tests", "Example.xcresult", file.path], read: { _ in data }) == 0)
+  #expect(throws: Failure.self) { try Command.run(["coverage"]) }
+  #expect(try Command.run(["--help"]) == 0)
+  #expect(throws: Failure.self) { try output(["false"]) }
+  #expect(try output(["echo", "ok"]) == Data("ok\n".utf8))
+}

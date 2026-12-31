@@ -53,6 +53,8 @@ struct DeviceLock {
 struct Simulator {
   var environment = ProcessInfo.processInfo.environment
   var read: ([String]) throws -> Data = output
+  var handlesSignals = true
+  var lockDirectory: URL?
 
   func duration(_ name: String, fallback: TimeInterval) throws -> TimeInterval {
     guard let text = environment[name] else { return fallback }
@@ -69,7 +71,9 @@ struct Simulator {
 
   func run(_ args: [String]) throws -> Int32 {
     let id = try select().udid.uuidString
-    let directory = FileManager.default.homeDirectoryForCurrentUser
+    let directory =
+      lockDirectory
+      ?? FileManager.default.homeDirectoryForCurrentUser
       .appendingPathComponent("Library/Caches/apple-tools/simulator-locks")
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -82,7 +86,7 @@ struct Simulator {
       try require(owned || device.state == "Booted", "端末の起動状態を確認してください。")
       let timeout = try duration("SIMULATOR_BOOT_TIMEOUT", fallback: 180)
       let relay = SignalRelay()
-      let sources = relay.observe()
+      let sources = handlesSignals ? relay.observe() : []
       defer { for source in sources { source.cancel() } }
       if owned { _ = try read(["xcrun", "simctl", "boot", id]) }
       let result: Int32
@@ -103,7 +107,7 @@ struct Simulator {
 }
 
 // A signal is recorded even between boot and test. Keep the lock until the child exits.
-private final class SignalRelay: @unchecked Sendable {
+final class SignalRelay: @unchecked Sendable {
   private let lock = NSLock()
   private var current: Process?
   private var received: Int32?
@@ -124,7 +128,13 @@ private final class SignalRelay: @unchecked Sendable {
       guard let current, current.isRunning else { return }
       let pid = current.processIdentifier
       guard pid > 1 else { return }
-      _ = kill(getpgid(pid) == pid ? -pid : pid, SIGTERM)
+      let group = getpgid(pid) == pid ? -pid : pid
+      _ = kill(group, SIGTERM)
+      DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+        self.lock.withLock {
+          if self.current === current, current.isRunning { _ = kill(group, SIGKILL) }
+        }
+      }
     }
   }
   func execute(_ args: [String], environment: [String: String], timeout: TimeInterval? = nil) throws

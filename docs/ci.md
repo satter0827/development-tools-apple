@@ -45,6 +45,29 @@ PRを開いている間は両OSの検査結果からPR番号と両コミット�
 
 文書だけで済むのは [分類規則](../ci/policy.jq) にある開発用Markdownの編集です。通常検査で十分なSwiftファイルは、製品の `.github/development-files` に相対パスで1行1件ずつ記載します。追加、改名、削除、未分類、設定変更や前回の統合先を確認できない場合は全件を対象にします。
 
+## 候補を開発版と区別する
+
+検査済みの `develop` と同じファイルを使い、候補には専用のコミットを用意します。開発版と同じコミットを使うと、GitHubがXcode Cloudの結果を `develop` に関連付け、候補のPR番号を取得できない場合があります。
+
+次の例は履歴を確認して候補番号を決めた後に実行します。競合やファイル差分が残った場合は、原因を調べて先に `develop` で修正します。
+
+```sh
+(
+  set -eu
+  test -z "$(git status --porcelain)"
+  git fetch origin
+  selected=$(git rev-parse origin/develop)
+  git switch --no-track -c release/1.0.0-rc.2 "$selected"
+  git merge --no-ff --no-edit origin/main
+  if [ "$(git rev-parse HEAD)" = "$selected" ]; then
+    git commit --allow-empty -m "$(git branch --show-current) の検査対象を固定する"
+  fi
+  git diff --exit-code "$selected" HEAD
+)
+```
+
+差分がないことを確認して候補を送信し、`main` 宛てのドラフトPRを作ります。Xcode CloudでこのPRを選び、両OSの結果が候補のコミットとPRに関連付けられたことを確認します。
+
 ## 必須チェックと再検査
 
 - `develop` は `development-checks`、`main` は `release-checks` を必須にします。再利用ワークフローでは `gate / ` が付くことがあるため、実際に表示された名前を使います。`main` ではさらに `device-approval` を専用の提供元に限定して必須にします。呼び出し側や検査設定の変更は内容を確認してから統合します。

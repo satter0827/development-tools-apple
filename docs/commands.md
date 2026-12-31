@@ -20,15 +20,25 @@ scripts/apple-tools with-simulator -- sh -c 'xcrun simctl getenv "$SIMULATOR_ID"
 
 ## Xcode Cloudでテストを引き渡す
 
-テストのビルドと実行では作業場所が変わります。[Appleの環境変数](https://developer.apple.com/documentation/xcode/environment-variable-reference)を使い、ビルド時に検査ツールと必須一覧をテスト用の成果物に含めます。実行時はリポジトリを参照せず、同じビルドで用意した2点を使います。
+テストのビルドと実行では作業場所が変わります。[カスタムスクリプトで作ったファイル](https://developer.apple.com/documentation/xcode/writing-custom-build-scripts)は次の工程で使える保証がないため、検査ツールと必須一覧をテストターゲットのビルド成果物にします。
+
+テストターゲットの「Build Phases」に「Run Script」を追加し、出力に `$(BUILD_DIR)/Verification/apple-tools` と `$(BUILD_DIR)/Verification/required-tests` を指定します。検査内容が切り替わる場合は毎回実行します。アプリ本体には追加しません。
+
+```sh
+set -eu
+if [ "${CI_XCODE_CLOUD:-}" = TRUE ]; then
+    cd "$SRCROOT"
+    scripts/apple-tools stage-tests App/required-tests
+fi
+```
+
+テスト実行後は `ci_scripts/ci_post_xcodebuild.sh` で[テスト用の成果物](https://developer.apple.com/documentation/xcode/environment-variable-reference)を参照します。
 
 ```sh
 set -eu
 test "${CI_XCODEBUILD_EXIT_CODE:?}" = 0
 case "${CI_XCODEBUILD_ACTION:?}" in
-    build-for-testing)
-        cd "${CI_PRIMARY_REPOSITORY_PATH:?}"
-        scripts/apple-tools stage-tests App/required-tests ;;
+    build-for-testing) exit 0 ;;
     test-without-building)
         cd "${CI_TEST_PRODUCTS_PATH:?}/Verification"
         ./apple-tools verify-tests "${CI_RESULT_BUNDLE_PATH:?}" required-tests Development 'iOS Simulator' ;;
@@ -36,7 +46,7 @@ case "${CI_XCODEBUILD_ACTION:?}" in
 esac
 ```
 
-この例はiPhoneの日常検査用です。アプリごとに必須一覧、テスト構成、対象OSを指定します。ビルド時に `CI_TEST_PRODUCTS_PATH` がない場合は `CI_DERIVED_DATA_PATH` の下の `Build/Products` を使います。アプリの配布物に検査ツールは含めません。
+この例はリポジトリ直下にプロジェクトを置く場合のiPhoneの日常検査用です。アプリごとに作業場所、必須一覧、テスト構成、対象OSを指定します。
 
 ## 必須テストとカバレッジ
 

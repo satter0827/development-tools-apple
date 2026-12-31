@@ -37,9 +37,8 @@ swift build --scratch-path "$scratch" -j "${APPLE_TOOLS_JOBS:-2}" --package-path
 if [ "${1:-}" = stage-tests ]; then
     # Xcode Cloud executes tests on a separate machine without the checkout.
     test "$#" = 2 && test -s "$2" || exit 2
-    products=${CI_TEST_PRODUCTS_PATH:-${CI_DERIVED_DATA_PATH:?}/Build/Products}
-    test -d "$products"
-    target=$products/Verification
+    test -d "${BUILD_DIR:?}"
+    target=$BUILD_DIR/Verification
     for path in "$target" "$target/apple-tools" "$target/required-tests"; do
         test ! -L "$path" || exit 1
     done

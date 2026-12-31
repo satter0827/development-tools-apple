@@ -35,24 +35,21 @@ fi
 test "$(cat "$project/.apple-tools-version")" = "$(git -C "$base" rev-parse HEAD)"
 APPLE_TOOLS_PATH=$base make -C "$project" check-full release
 (
-    export APPLE_TOOLS_PATH="$base" CI_DERIVED_DATA_PATH="$temp/Derived Data"
-    unset CI_TEST_PRODUCTS_PATH
-    products=$CI_DERIVED_DATA_PATH/Build/Products
-    mkdir -p "$products"
+    export APPLE_TOOLS_PATH="$base" BUILD_DIR="$temp/Derived Data/Build/Products"
+    mkdir -p "$BUILD_DIR"
     cd "$project"
     printf 'CounterTests/independentCounters\n' > required.txt
     scripts/apple-tools stage-tests required.txt
-    cmp required.txt "$products/Verification/required-tests"
-    "$products/Verification/apple-tools" --help | grep -F verify-tests
-    export CI_TEST_PRODUCTS_PATH="$temp/Other Products"
-    mkdir -p "$CI_TEST_PRODUCTS_PATH"
-    ln -s "$products/Verification" "$CI_TEST_PRODUCTS_PATH/Verification"
+    cmp required.txt "$BUILD_DIR/Verification/required-tests"
+    "$BUILD_DIR/Verification/apple-tools" --help | grep -F verify-tests
+    ln -s "$BUILD_DIR/Verification" "$temp/Verification"
+    BUILD_DIR="$temp"
     if scripts/apple-tools stage-tests required.txt; then exit 1; fi
-    unlink "$CI_TEST_PRODUCTS_PATH/Verification"
-    scripts/apple-tools stage-tests required.txt
-    cmp required.txt "$CI_TEST_PRODUCTS_PATH/Verification/required-tests"
+    unlink "$temp/Verification"
     : > empty.txt
     if scripts/apple-tools stage-tests empty.txt; then exit 1; fi
+    unset BUILD_DIR
+    if scripts/apple-tools stage-tests required.txt; then exit 1; fi
 )
 printf 'broken\n' > "$project/.apple-tools-version"
 if "$project/scripts/apple-tools" docs; then exit 1; fi

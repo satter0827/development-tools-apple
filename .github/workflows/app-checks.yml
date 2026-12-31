@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: product
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - working-directory: product
         env:
@@ -39,6 +39,7 @@ jobs:
           test "$(cat .apple-tools-version)" = "$TOOLS_SHA"
           git cat-file -e "$BASE_SHA^{commit}"
           git cat-file -e "$HEAD_SHA^{commit}"
+          "$APPLE_TOOLS_PATH/scripts/scan-secrets" . "$BASE_SHA" "$HEAD_SHA"
           swift --version
           make check-metadata
 

@@ -21,11 +21,13 @@ scripts/apple-tools with-simulator -- sh -c 'xcrun simctl getenv "$SIMULATOR_ID"
 ## 必須テストとカバレッジ
 
 ```sh
-scripts/apple-tools verify-tests Results.xcresult required.txt
+scripts/apple-tools verify-tests Results.xcresult required.txt Development 'iOS Simulator'
 scripts/apple-tools coverage coverage.json mac.lcov iphone.lcov
 ```
 
-必須テストは `UITests/Flow/testStart` または `Flow/testStart` の形式で1行に1件記載します。テストの欠落、重複、失敗、省略は合格にしません。結果は対象と構成ごとに分けます。
+必須テストは `UITests/Flow/testStart` または `Flow/testStart` の形式で1行に1件記載します。実行するテストの一覧、テスト計画内の構成名、実行先（`iOS Simulator`、`iOS`、`macOS` など）を指定します。実行先と構成ごとに結果を分けます。
+
+テストの過不足、重複、失敗、省略、実行時の警告、集計との不一致は合格にしません。シミュレータでは `SIMULATOR_ID` が指定されていれば端末も照合します。テストの追加や削除と同時に一覧を更新し、対象の変更をレビューしてください。
 
 [設定例](../Templates/coverage.json)の `sources` で対象ファイル、`groups` で領域別の要件を定義します。`*` はディレクトリ区切りにも一致します。除外する場合は理由を製品の文書に記載します。全体の除外対象も計測が必要です。
 

@@ -39,7 +39,7 @@ APPLE_TOOLS_PATH=$base make -C "$project" check-full release
     mkdir -p "$BUILD_DIR"
     cd "$project"
     printf 'CounterTests/independentCounters\n' > required.txt
-    scripts/apple-tools stage-tests required.txt
+    SDKROOT="$temp/non-host-sdk" scripts/apple-tools stage-tests required.txt
     cmp required.txt "$BUILD_DIR/Verification/required-tests"
     "$BUILD_DIR/Verification/apple-tools" --help | grep -F verify-tests
     ln -s "$BUILD_DIR/Verification" "$temp/Verification"

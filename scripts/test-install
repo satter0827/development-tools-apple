@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+base=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+temp=$(mktemp -d)
+trap 'rm -rf -- "$temp"' EXIT
+project=$temp/example
+git init -q -b develop "$project"
+git -C "$base" archive HEAD:Templates | tar xf - -C "$project"
+"$base/scripts/install" "$project"
+git -C "$project" add .
+if [ "$#" -eq 1 ]; then
+    git clone --quiet --no-checkout --local "$base" "$temp/previous"
+    git -C "$temp/previous" checkout --quiet --detach "$1"
+    "$temp/previous/scripts/install" "$project"
+    test "$(cat "$project/.apple-tools-version")" = "$1"
+    APPLE_TOOLS_PATH=$temp/previous make -C "$project" check-metadata
+    "$base/scripts/install" "$project"
+    git -C "$project" diff --exit-code
+fi
+test "$(cat "$project/.apple-tools-version")" = "$(git -C "$base" rev-parse HEAD)"
+APPLE_TOOLS_PATH=$base make -C "$project" check-full release
+printf 'broken\n' > "$project/.apple-tools-version"
+if "$project/scripts/apple-tools" docs; then exit 1; fi

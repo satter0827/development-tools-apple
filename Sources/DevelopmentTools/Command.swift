@@ -1,0 +1,76 @@
+import Foundation
+
+#if canImport(Darwin)
+  import Darwin
+#else
+  import Glibc
+#endif
+
+struct Failure: Error, CustomStringConvertible {
+  let description: String
+  init(_ message: String) { description = message }
+}
+
+func require(_ condition: Bool, _ message: String) throws {
+  if !condition { throw Failure(message) }
+}
+
+func output(_ arguments: [String]) throws -> Data {
+  let process = Process()
+  process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+  process.arguments = arguments
+  let pipe = Pipe()
+  process.standardOutput = pipe
+  try process.run()
+  let data = pipe.fileHandleForReading.readDataToEndOfFile()
+  process.waitUntilExit()
+  try require(
+    process.terminationStatus == 0, "\(arguments.prefix(2).joined(separator: " ")) に失敗しました。")
+  return data
+}
+
+@main
+enum Command {
+  static let help = """
+    apple-tools with-simulator -- <command> [arguments...]
+    apple-tools docs
+    apple-tools coverage <policy.json> <report> [...]
+    apple-tools verify-tests <result.xcresult> <required.txt>
+    """
+  static func main() {
+    do {
+      exit(try run(Array(CommandLine.arguments.dropFirst())))
+    } catch {
+      FileHandle.standardError.write(Data("apple-tools: \(error)\n".utf8))
+      exit(1)
+    }
+  }
+  static func run(_ args: [String], read: ([String]) throws -> Data = output) throws -> Int32 {
+    switch args.first {
+    case "with-simulator" where args.count > 2 && args[1] == "--":
+      return try Simulator().run(Array(args.dropFirst(2)))
+    case "coverage" where args.count >= 3:
+      let policy = try JSONDecoder().decode(
+        Policy.self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
+      var coverage = try Coverage(
+        policy: policy, files: trackedFiles(),
+        root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true))
+      for path in args.dropFirst(2) {
+        try coverage.ingest(Data(contentsOf: URL(fileURLWithPath: path)))
+      }
+      for line in try coverage.evaluate() { print(line) }
+    case "verify-tests" where args.count == 3:
+      let data = try read([
+        "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", args[1],
+      ])
+      let report = try JSONDecoder().decode(TestReport.self, from: data)
+      let total = try report.verify(String(contentsOfFile: args[2], encoding: .utf8))
+      print("テスト合格", total)
+    case "docs" where args.count == 1:
+      try Documentation.verify(trackedFiles()) { try String(contentsOfFile: $0, encoding: .utf8) }
+    case "--help", "-h": print(help)
+    default: throw Failure(help)
+    }
+    return 0
+  }
+}

@@ -1,0 +1,19 @@
+name: app-checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+  push:
+    branches: [develop, main]
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  gate:
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    uses: satter0827/development-tools-apple/.github/workflows/app-checks.yml@TOOLS_REVISION

@@ -36,6 +36,7 @@ enum Command {
     apple-tools docs
     apple-tools coverage <policy.json> <report> [...]
     apple-tools verify-tests <result.xcresult> <required.txt>
+    apple-tools verify-bundle <app> [symbols.dSYM]
     """
   static func main() {
     do {
@@ -45,7 +46,9 @@ enum Command {
       exit(1)
     }
   }
-  static func run(_ args: [String], read: ([String]) throws -> Data = output) throws -> Int32 {
+  static func run(_ args: [String], read: @escaping ([String]) throws -> Data = output) throws
+    -> Int32
+  {
     switch args.first {
     case "with-simulator" where args.count > 2 && args[1] == "--":
       return try Simulator().run(Array(args.dropFirst(2)))
@@ -59,6 +62,10 @@ enum Command {
         try coverage.ingest(Data(contentsOf: URL(fileURLWithPath: path)))
       }
       for line in try coverage.evaluate() { print(line) }
+    case "verify-bundle" where args.count == 2 || args.count == 3:
+      try ReleaseBundle(read: read).verify(
+        app: URL(fileURLWithPath: args[1]),
+        symbols: args.count == 3 ? URL(fileURLWithPath: args[2]) : nil)
     case "verify-tests" where args.count == 3:
       let data = try read([
         "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", args[1],

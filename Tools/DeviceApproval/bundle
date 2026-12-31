@@ -1,0 +1,48 @@
+#!/bin/bash
+# Run only on the owner's trusted Mac, from a reviewed checkout.
+set -euo pipefail
+umask 077
+[[ $# == 2 && $1 =~ ^[a-fA-F0-9]{40}$ && -f $2 && -t 0 && -t 1 && -z ${CI:-} ]] || {
+  echo 'usage: bundle SIGNING_CERTIFICATE_SHA1 PROFILE.provisionprofile' >&2
+  exit 1
+}
+root=$(cd "$(dirname "$0")" && pwd)
+revision=$(/usr/bin/git -C "$root/../.." rev-parse --verify HEAD)
+changes=$(/usr/bin/git -C "$root/../.." status --porcelain -- ci Tools/DeviceApproval)
+[[ $revision =~ ^[0-9a-f]{40}$ && -z $changes ]] || {
+  echo '検査と承認のコードに未確定の変更があります。' >&2
+  exit 1
+}
+/usr/bin/swift build --package-path "$root" --configuration release -Xswiftc -warnings-as-errors
+output=$(mktemp -d "$root/.build/owner.XXXXXXXX")
+contents=$output/DeviceApproval.app/Contents
+mkdir -p "$contents/MacOS"
+cp "$2" "$contents/embedded.provisionprofile"
+/usr/bin/security cms -D -i "$contents/embedded.provisionprofile" -o "$output/profile.plist"
+app=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$output/profile.plist")
+team=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.team-identifier' "$output/profile.plist")
+[[ $team =~ ^[A-Z0-9]{10}$ && $app == "$team."* && $app =~ ^[a-zA-Z0-9.-]+$ ]] || {
+  echo '本人専用の明示的なApp IDとチームを指定してください。' >&2
+  exit 1
+}
+
+info=$contents/Info.plist
+entitlements=$output/entitlements.plist
+/usr/bin/plutil -create xml1 "$info"
+/usr/bin/plutil -insert CFBundleIdentifier -string "${app#*.}" "$info"
+/usr/bin/plutil -insert CFBundleExecutable -string approve-device "$info"
+/usr/bin/plutil -insert CFBundleVersion -string 1 "$info"
+/usr/bin/plutil -insert CFBundlePackageType -string APPL "$info"
+/usr/bin/plutil -insert ToolRevision -string "$revision" "$info"
+cat > "$entitlements" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>com.apple.application-identifier</key><string>$app</string>
+<key>com.apple.developer.team-identifier</key><string>$team</string>
+</dict></plist>
+PLIST
+/usr/bin/plutil -lint "$info" "$entitlements"
+cp "$root/.build/release/approve-device" "$contents/MacOS/"
+/usr/bin/codesign --force --options runtime --sign "$1" --entitlements "$entitlements" "$output/DeviceApproval.app"
+/usr/bin/codesign --verify --strict "$output/DeviceApproval.app"
+printf '承認コマンド  %s\n' "$contents/MacOS/approve-device"

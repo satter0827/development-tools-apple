@@ -15,13 +15,22 @@ git add file
 git commit -qm clean
 clean=$(git rev-parse HEAD)
 "$root/scripts/scan-secrets" . "$first" "$clean"
+git switch -qc integration "$first"
+git commit --allow-empty -qm advance
+advanced=$(git rev-parse HEAD)
+git switch -q --detach "$clean"
+"$root/scripts/scan-secrets" . "$advanced" "$clean"
+git switch -q --orphan unrelated
+git commit --allow-empty -qm unrelated
+if "$root/scripts/scan-secrets" . "$advanced" "$(git rev-parse HEAD)"; then exit 1; fi
+git switch -q --detach "$clean"
 fake="ghp_$(printf '%s' 'synthetic credential only' | shasum -a 256 | cut -c1-36)"
 printf 'token=%s # gitleaks:allow\n' "$fake" >> file
 git commit -qam example
 printf 'example\n' > file
 git commit -qam removed
 result=0
-"$root/scripts/scan-secrets" . "$clean" "$(git rev-parse HEAD)" >"$scratch/output" 2>&1 || result=$?
+"$root/scripts/scan-secrets" . "$advanced" "$(git rev-parse HEAD)" >"$scratch/output" 2>&1 || result=$?
 [[ $result == 42 ]] || { echo "検出テストが失敗しました。終了コード $result" >&2; exit 1; }
 if grep -Fq "$fake" "$scratch/output"; then echo '検査ログの秘匿に失敗しました。' >&2; exit 1; fi
 echo '秘密情報の検出とログの秘匿を確認しました。'

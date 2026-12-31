@@ -15,6 +15,7 @@ make release
 - `make check` は整形、Lint、コンパイル、単体テスト、行カバレッジ、文書、統合判定を確認します。
 - `make check-full` は雛形への導入、単体テストと最適化ビルドも確認します。
 - `make release` は共通ツールのReleaseビルドまで行います。外部への配布は行いません。
+- `scripts/scan-secrets .` は送信前に[コミット履歴の秘密情報](docs/standards.md#秘密情報を検査する)を検査します。
 
 ## アプリで使う
 

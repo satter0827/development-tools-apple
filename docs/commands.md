@@ -18,6 +18,26 @@ scripts/apple-tools with-simulator -- sh -c 'xcrun simctl getenv "$SIMULATOR_ID"
 
 ロックはユーザー単位で、同一端末の検査を直列化します。既に起動中の端末はそのままにし、検査のために起動した端末は終了します。端末を作成、初期化、削除しません。ロックの待機は `SIMULATOR_LOCK_TIMEOUT` で既定600秒、起動待機は `SIMULATOR_BOOT_TIMEOUT` で既定180秒です。ビルドと集計をロックの外に置きます。
 
+## Xcode Cloudでテストを引き渡す
+
+テストのビルドと実行では作業場所が変わります。[Appleの環境変数](https://developer.apple.com/documentation/xcode/environment-variable-reference)を使い、ビルド時に検査ツールと必須一覧をテスト用の成果物に含めます。実行時はリポジトリを参照せず、同じビルドで用意した2点を使います。
+
+```sh
+set -eu
+test "${CI_XCODEBUILD_EXIT_CODE:?}" = 0
+case "${CI_XCODEBUILD_ACTION:?}" in
+    build-for-testing)
+        cd "${CI_PRIMARY_REPOSITORY_PATH:?}"
+        scripts/apple-tools stage-tests App/required-tests ;;
+    test-without-building)
+        cd "${CI_TEST_PRODUCTS_PATH:?}/Verification"
+        ./apple-tools verify-tests "${CI_RESULT_BUNDLE_PATH:?}" required-tests Development 'iOS Simulator' ;;
+    *) exit 2 ;;
+esac
+```
+
+この例はiPhoneの日常検査用です。アプリごとに必須一覧、テスト構成、対象OSを指定します。ビルド時に `CI_TEST_PRODUCTS_PATH` がない場合は `CI_DERIVED_DATA_PATH` の下の `Build/Products` を使います。アプリの配布物に検査ツールは含めません。
+
 ## 必須テストとカバレッジ
 
 ```sh

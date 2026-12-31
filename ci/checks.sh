@@ -56,6 +56,28 @@ previous_run() {
   run_details "$id" "$head" pull_request
 }
 
+# Reopening a PR can add multiple release checks after its last draft verification.
+# Walk only completed, successful attempts. Never skip an invalid or newer candidate.
+candidate_run() {
+  local id run attempt job ordered
+  ordered=$(policy '[.workflow_runs[] | select(.id != $current and .head_branch == $branch and
+    .conclusion != "skipped")] | sort_by(.run_number) | reverse | .[].id' -r \
+    --argjson current "$current" --arg branch "$branch" <<< "$runs") || return 1
+  while IFS= read -r id; do
+    number "$id" || return 1
+    run=$(run_details "$id" "$head" pull_request) || return 1
+    attempt=$(jq -er .attempt <<< "$run") || return 1
+    job=$(api "actions/runs/$id/attempts/$attempt/jobs" | policy '
+      [.jobs[] | select(success and (.name == "gate / candidate" or .name == "gate / release-checks"))]
+      | one | .name' -r) || return 1
+    if [[ $job == 'gate / candidate' ]]; then
+      echo "$run"
+      return 0
+    fi
+  done <<< "$ordered"
+  return 1
+}
+
 development_scope() {
   local known=''
   if api "contents/.github?ref=$head" | jq -e 'any(.[]; .name == "development-files" and .type == "file")' >/dev/null; then
@@ -201,8 +223,7 @@ if [[ $recovery == false && ( $event != pull_request || ( $target == main && $dr
   runs=$(api "actions/workflows/checks.yml/runs?event=pull_request&head_sha=$head&per_page=100")
   previous=$(previous_run 0)
   if [[ $target == main ]]; then
-    candidate=$previous
-    if [[ $event == push ]]; then candidate=$(previous_run "$(jq -r .id <<< "$previous")"); fi
+    candidate=$(candidate_run) || die '候補の検査を特定できません。ドラフトで再検査してください'
     require_receipt candidate "$candidate" "$proof"
     identity=$(jq -c --argjson run "$candidate" --argjson version "$version" '
       {repository,repository_id,pr,base,head,run_id:$run.id,attempt:$run.attempt} + $version |

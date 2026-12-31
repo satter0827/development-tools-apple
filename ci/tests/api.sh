@@ -34,6 +34,12 @@ case ${2#"repos/$GITHUB_REPOSITORY/"} in
   actions/workflows/checks.yml/runs\?event=pull_request*)
     jq -cn --argjson ids "$PR_RUNS" '{workflow_runs: [$ids[] |
       {id:.,run_number:.,head_branch:env.BRANCH,conclusion:"success"}]}' ;;
+  actions/runs/*/attempts/*/jobs)
+    case $2 in
+      */runs/30/*|*/runs/33/*) kind=candidate ;;
+      *) kind=release-checks ;;
+    esac
+    printf '{"jobs":[{"name":"gate / %s","status":"completed","conclusion":"success"}]}\n' "$kind" ;;
   actions/runs/*/artifacts\?*)
     name=$(cat "$RUNNER_TEMP/${2%/artifacts*}.name")
     printf '{"artifacts":[{"name":"%s","expired":%s}]}\n' "$name" "${EXPIRED:-false}" ;;

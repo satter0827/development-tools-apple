@@ -97,7 +97,11 @@ DEVICE_APPROVAL_APP_ID=15368 reject 実機承認 verify
 OWNER=333 reject 最新の検査 verify
 ATTEMPT=2 reject 検査記録 verify
 accept release release
-export GITHUB_EVENT_NAME=push GITHUB_RUN_ID=32 PR_RUNS='[30,31]'
+export GITHUB_RUN_ID=32 PR_RUNS='[30,31]'
+accept release release
+PR_RUNS='[31]' reject 候補の検査 verify
+PR_RUNS='[30,31,33]' reject 検査記録 verify
+export GITHUB_EVENT_NAME=push GITHUB_RUN_ID=34 PR_RUNS='[30,31,32]'
 request false
 APPROVAL=stale reject 実機承認 verify
 accept merged release

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+if [ "$#" -ne 1 ]; then echo "Usage: scripts/install <repository>" >&2; exit 2; fi
+base=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+revision=$(git -C "$base" rev-parse HEAD)
+dest=$(git -C "$1" rev-parse --show-toplevel)
+test "$dest" != "$base"
+git -C "$base" diff --quiet HEAD -- ci/consumer.yml Templates/scripts/apple-tools
+mkdir -p "$dest/scripts" "$dest/.github/workflows"
+install -m 755 "$base/Templates/scripts/apple-tools" "$dest/scripts/apple-tools"
+sed "s/TOOLS_REVISION/$revision/" "$base/ci/consumer.yml" > "$dest/.github/workflows/checks.yml"
+printf '%s\n' "$revision" > "$dest/.apple-tools-version"

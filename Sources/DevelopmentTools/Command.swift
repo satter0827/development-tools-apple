@@ -53,6 +53,15 @@ enum Command {
           try coverage.ingest(Data(contentsOf: URL(fileURLWithPath: path)))
         }
         for line in try coverage.evaluate() { print(line) }
+      case "verify-tests" where args.count == 3:
+        let data = try output([
+          "xcrun", "xcresulttool", "get", "test-results", "tests", "--path", args[1],
+        ])
+        let report = try JSONDecoder().decode(TestReport.self, from: data)
+        let total = try report.verify(String(contentsOfFile: args[2], encoding: .utf8))
+        print("テスト合格", total)
+      case "docs" where args.count == 1:
+        try Documentation.verify(trackedFiles()) { try String(contentsOfFile: $0, encoding: .utf8) }
       case "--help", "-h": print(help)
       default: throw Failure(help)
       }

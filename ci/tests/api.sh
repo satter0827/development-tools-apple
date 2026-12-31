@@ -25,8 +25,9 @@ case ${2#"repos/$GITHUB_REPOSITORY/"} in
       --argjson owner "${OWNER:-$DEVICE_APPROVAL_APP_ID}" --argjson extra "${EXTRA:-[]}" '
       def result($name; $app; $id):
         {name:$name,app:{id:$app},id:$id,head_sha:(env.CHECK_HEAD // env.HEAD),
-         pull_requests:[{number:7,head:{sha:env.HEAD},base:{sha:env.BASE}}],
-         status:"completed",conclusion:"success",completed_at:"today"};
+         pull_requests:(if env.CLOSED_CHECKS=="true" then [] else
+           [{number:((env.LINKED_PR // "7")|tonumber),head:{sha:env.HEAD},base:{sha:env.BASE}}] end),
+         status:"completed",conclusion:"success",completed_at:(env.CHECK_TIME // "today")};
       [{check_runs: ([$names | to_entries[] | result(.value; $app; .key + 1)] +
         [result("device-approval";$owner;8) + {external_id:env.APPROVAL}] + $extra)}]' ;;
   actions/workflows/checks.yml/runs\?event=push*)

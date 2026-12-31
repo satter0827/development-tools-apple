@@ -31,13 +31,16 @@ def latest_check($name; $provider; $head):
     and (.completed_at | type == "string" and length > 0)
   then . else error("最新の検査が成功していないか、検査元が一致しません: " + $name) end;
 
-def cloud($names; $provider; $context; $recovery):
+def cloud($names; $provider; $context; $recovery; $event):
   if (($provider | positive) and ($names | type == "array" and length >= 2
     and length == (unique | length) and all(.[]; type == "string" and test("\\S"))))
     | not then error("Xcode Cloudの提供元と両OSの検査名を設定してください") end |
   [($names | sort[]) as $name |
     latest_check($name; $provider; $context.head) |
-    if $recovery or any(.pull_requests[]?; .number == $context.pr and
+    # After a merge GitHub can clear the PR list. A push still has to match
+    # the exact pre-merge receipt, including the check ID and completion time.
+    if $recovery or ($event == "push" and .pull_requests == []) or
+      any(.pull_requests[]?; .number == $context.pr and
       .base.sha == $context.base and .head.sha == $context.head) then
       {name, id, completed_at, provider: .app.id}
     else error("Xcode Cloudで検査したPRと両コミットを特定できません") end];

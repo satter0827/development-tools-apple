@@ -209,9 +209,9 @@ if [[ $target == main || ( $draft == false && $scope != docs ) ]]; then
   if [[ $recovery == true ]]; then check_head=$GITHUB_SHA; fi
   checks=$(api "commits/$check_head/check-runs?filter=all&per_page=100" --paginate --slurp |
     jq -ce '[.[].check_runs[] | {id,name,app:{id:.app.id},head_sha,pull_requests,status,conclusion,completed_at,external_id}]')
-  cloud=$(policy 'cloud($names; $app; $ctx + {head:$commit}; $recovery)' --argjson names "$names" \
+  cloud=$(policy 'cloud($names; $app; $ctx + {head:$commit}; $recovery; $event)' --argjson names "$names" \
     --argjson app "$XCODE_CLOUD_APP_ID" --argjson ctx "$context" --arg commit "$check_head" \
-    --argjson recovery "$recovery" <<< "$checks") || die '両OSの検査完了後に再実行してください'
+    --arg event "$event" --argjson recovery "$recovery" <<< "$checks") || die '両OSの検査完了後に再実行してください'
 fi
 proof=$(jq -c --arg scope "$scope" --argjson prior "$prior" --argjson cloud "$cloud" \
   '. + {scope:$scope,prior:$prior,cloud:$cloud}' <<< "$context")

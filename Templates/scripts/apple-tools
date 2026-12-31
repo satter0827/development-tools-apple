@@ -9,7 +9,7 @@ if [ -n "${APPLE_TOOLS_PATH:-}" ]; then
 else
     parent=$root/.build/apple-tools
     tools=$parent/$revision
-    if [ ! -d "$tools" ]; then
+    if [ ! -d "$tools/package" ]; then
         mkdir -p "$parent"
         work=$(mktemp -d "$parent/.install.XXXXXXXX")
         trap 'rm -rf -- "$work"' EXIT
@@ -18,7 +18,11 @@ else
         git -C "$work/source" checkout -q --detach "$revision"
         # Publish only a complete checkout. A simultaneous installer may have finished first.
         if ! mkdir "$tools" 2>/dev/null; then
-            test -d "$tools"
+            for delay in 1 2 3; do
+                if [ -d "$tools/package" ]; then break; fi
+                sleep "$delay"
+            done
+            test -d "$tools/package"
         else
             mv "$work/source" "$tools/package"
         fi
@@ -31,5 +35,6 @@ if [ -z "${APPLE_TOOLS_PATH:-}" ] || [ -n "${CI:-}" ]; then
     test "$(git -C "$tools" rev-parse HEAD)" = "$revision"
     test -z "$(git -C "$tools" status --porcelain --untracked-files=all)"
 fi
-swift build -j "${APPLE_TOOLS_JOBS:-2}" --package-path "$tools" --product apple-tools >&2
-exec "$tools/.build/debug/apple-tools" "$@"
+scratch=$tools/.build/cli
+swift build --scratch-path "$scratch" -j "${APPLE_TOOLS_JOBS:-2}" --package-path "$tools" --product apple-tools >&2
+exec "$scratch/debug/apple-tools" "$@"

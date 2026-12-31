@@ -34,5 +34,25 @@ if [ "$#" -eq 1 ]; then
 fi
 test "$(cat "$project/.apple-tools-version")" = "$(git -C "$base" rev-parse HEAD)"
 APPLE_TOOLS_PATH=$base make -C "$project" check-full release
+(
+    export APPLE_TOOLS_PATH="$base" CI_DERIVED_DATA_PATH="$temp/Derived Data"
+    unset CI_TEST_PRODUCTS_PATH
+    products=$CI_DERIVED_DATA_PATH/Build/Products
+    mkdir -p "$products"
+    cd "$project"
+    printf 'CounterTests/independentCounters\n' > required.txt
+    scripts/apple-tools stage-tests required.txt
+    cmp required.txt "$products/Verification/required-tests"
+    "$products/Verification/apple-tools" --help | grep -F verify-tests
+    export CI_TEST_PRODUCTS_PATH="$temp/Other Products"
+    mkdir -p "$CI_TEST_PRODUCTS_PATH"
+    ln -s "$products/Verification" "$CI_TEST_PRODUCTS_PATH/Verification"
+    if scripts/apple-tools stage-tests required.txt; then exit 1; fi
+    unlink "$CI_TEST_PRODUCTS_PATH/Verification"
+    scripts/apple-tools stage-tests required.txt
+    cmp required.txt "$CI_TEST_PRODUCTS_PATH/Verification/required-tests"
+    : > empty.txt
+    if scripts/apple-tools stage-tests empty.txt; then exit 1; fi
+)
 printf 'broken\n' > "$project/.apple-tools-version"
 if "$project/scripts/apple-tools" docs; then exit 1; fi

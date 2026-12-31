@@ -34,4 +34,18 @@ if [ "$#" -eq 1 ] && [ "$1" = check ]; then
 fi
 scratch=$tools/.build/cli
 swift build --scratch-path "$scratch" -j "${APPLE_TOOLS_JOBS:-2}" --package-path "$tools" --product apple-tools >&2
+if [ "${1:-}" = stage-tests ]; then
+    # Xcode Cloud executes tests on a separate machine without the checkout.
+    test "$#" = 2 && test -s "$2" || exit 2
+    products=${CI_TEST_PRODUCTS_PATH:-${CI_DERIVED_DATA_PATH:?}/Build/Products}
+    test -d "$products"
+    target=$products/Verification
+    for path in "$target" "$target/apple-tools" "$target/required-tests"; do
+        test ! -L "$path" || exit 1
+    done
+    mkdir -p "$target"
+    install -m 755 "$scratch/debug/apple-tools" "$target/apple-tools"
+    install -m 644 "$2" "$target/required-tests"
+    exit 0
+fi
 exec "$scratch/debug/apple-tools" "$@"

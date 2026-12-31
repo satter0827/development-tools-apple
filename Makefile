@@ -11,6 +11,7 @@ check: lint
 	LLVM_PROFILE_FILE=/dev/null .build/debug/apple-tools coverage coverage.json .build/debug/codecov/*.json
 	LLVM_PROFILE_FILE=/dev/null .build/debug/apple-tools docs
 	bash ci/test.sh
+	bash ci/tests/nightly.sh
 
 check-full: check
 	scripts/test-install

@@ -42,9 +42,14 @@ struct Report: Decodable {
     let files: [File]
   }
   struct Script: Decodable {
-    let executed_lines: [Int]
-    let missing_lines: [Int]
-    let excluded_lines: [Int]
+    enum CodingKeys: String, CodingKey {
+      case executedLines = "executed_lines"
+      case missingLines = "missing_lines"
+      case excludedLines = "excluded_lines"
+    }
+    let executedLines: [Int]
+    let missingLines: [Int]
+    let excludedLines: [Int]
   }
   let data: [LLVM]?
   let files: [String: Script]?
@@ -120,11 +125,11 @@ struct Coverage {
       for (file, detail) in report.files ?? [:] {
         guard local(file) != nil else { continue }
         try require(
-          detail.excluded_lines.isEmpty
-            && Set(detail.executed_lines).isDisjoint(with: detail.missing_lines),
+          detail.excludedLines.isEmpty
+            && Set(detail.executedLines).isDisjoint(with: detail.missingLines),
           "除外行または矛盾する計測行があります。\(file)")
-        for line in detail.executed_lines { try record(file, line, 1) }
-        for line in detail.missing_lines { try record(file, line, 0) }
+        for line in detail.executedLines { try record(file, line, 1) }
+        for line in detail.missingLines { try record(file, line, 0) }
       }
       for (file, detail) in report.lines ?? [:] {
         for (line, hits) in detail { try record(file, Int(line) ?? 0, hits) }

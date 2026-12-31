@@ -11,3 +11,6 @@ xcuserdata/
 *.key
 *.pem
 *.mobileprovision
+
+*.profraw
+*.profdata

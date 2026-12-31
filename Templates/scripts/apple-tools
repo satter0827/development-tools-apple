@@ -35,6 +35,9 @@ if [ -z "${APPLE_TOOLS_PATH:-}" ] || [ -n "${CI:-}" ]; then
     test "$(git -C "$tools" rev-parse HEAD)" = "$revision"
     test -z "$(git -C "$tools" status --porcelain --untracked-files=all)"
 fi
+if [ "$#" -eq 1 ] && [ "$1" = check ]; then
+    exec bash "$tools/ci/local-check.sh"
+fi
 scratch=$tools/.build/cli
 swift build --scratch-path "$scratch" -j "${APPLE_TOOLS_JOBS:-2}" --package-path "$tools" --product apple-tools >&2
 exec "$scratch/debug/apple-tools" "$@"

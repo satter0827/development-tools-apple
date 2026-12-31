@@ -54,6 +54,7 @@ request false
 METADATA_RESULT=skipped reject 文書と設定 verify
 ANCESTOR=$TREE reject 最新の統合先 verify
 PIN=$HEAD reject 固定版 verify
+XCODE_CLOUD_APP_ID=15368 reject GitHub verify
 CLOUD_NAMES='["phone"]' reject 両OS verify
 EXTRA='[{"id":9,"name":"phone","conclusion":"failure"}]' reject 最新の検査 verify
 CHECK_HEAD=$BASE reject 最新の検査 verify
@@ -92,6 +93,7 @@ export GITHUB_RUN_ID=31
 request false
 reject 実機承認 verify
 export APPROVAL="42:7:$BASE:$HEAD:30:1"
+DEVICE_APPROVAL_APP_ID=15368 reject 実機承認 verify
 OWNER=333 reject 最新の検査 verify
 ATTEMPT=2 reject 検査記録 verify
 accept release release
@@ -100,3 +102,28 @@ request false
 APPROVAL=stale reject 実機承認 verify
 accept merged release
 echo 'CI verification tests passed.'
+
+mkdir "$scratch/local"
+base=$PWD
+cd "$scratch/local"
+git init -q -b develop
+mkdir -p .github Sources
+printf 'Sources/Title.swift\n' > .github/development-files
+printf 'title\n' > Sources/Title.swift
+printf 'guide\n' > README.md
+printf 'check-metadata check-development check-full:\n\t@echo selected-$@\n' > Makefile
+git add .
+git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
+git update-ref refs/remotes/origin/develop HEAD
+local_check() {
+  bash "$base/ci/local-check.sh" | grep -Fx "selected-check-$1"
+}
+local_check full
+echo more >> README.md
+local_check metadata
+echo more >> Sources/Title.swift
+local_check development
+touch other
+local_check full
+git add other
+local_check full

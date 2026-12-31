@@ -182,6 +182,7 @@ if [[ $target == main || ( $draft == false && $scope != docs ) ]]; then
     release) names=$XCODE_RELEASE_CHECKS ;;
   esac
   number "$XCODE_CLOUD_APP_ID" || die 'XCODE_CLOUD_APP_ID が未設定です'
+  [[ $XCODE_CLOUD_APP_ID != 15368 ]] || die 'GitHub ActionsをXcode Cloudの提供元には指定できません'
   check_head=$head
   if [[ $recovery == true ]]; then check_head=$GITHUB_SHA; fi
   checks=$(api "commits/$check_head/check-runs?filter=all&per_page=100" --paginate --slurp |
@@ -210,7 +211,7 @@ if [[ $recovery == false && ( $event != pull_request || ( $target == main && $dr
       echo "$identity"
       exit
     fi
-    if ! number "$DEVICE_APPROVAL_APP_ID" || [[ $DEVICE_APPROVAL_APP_ID == "$XCODE_CLOUD_APP_ID" ]]; then
+    if ! number "$DEVICE_APPROVAL_APP_ID" || [[ $DEVICE_APPROVAL_APP_ID == "$XCODE_CLOUD_APP_ID" || $DEVICE_APPROVAL_APP_ID == 15368 ]]; then
       die '実機承認専用のGitHub Appを指定してください'
     fi
     approved=$(policy 'approval($app; $ctx; $identity.external_id)' --argjson app "$DEVICE_APPROVAL_APP_ID" \

@@ -54,7 +54,8 @@ PRを開いている間は両OSの検査結果からPR番号と両コミット�
 ```sh
 (
   set -eu
-  test -z "$(git status --porcelain)"
+  changes=$(git status --porcelain)
+  test -z "$changes"
   git fetch origin
   selected=$(git rev-parse origin/develop)
   git switch --no-track -c release/1.0.0-rc.2 "$selected"

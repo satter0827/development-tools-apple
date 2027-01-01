@@ -11,18 +11,22 @@ mkdir -p "$root"
 mkdir "$root/running" || { echo '同じ製品の検査が進行中です。' >&2; exit 1; }
 trap 'rmdir "$root/running"' EXIT
 url=https://github.com/$repo.git
+require_clean() {
+  local changes
+  changes=$(git status --porcelain --untracked-files=all)
+  [[ -z $changes ]] || { echo '検査専用の作業場所に変更があります。' >&2; exit 1; }
+}
 if [[ ! -e $root/source ]]; then
-  git clone --quiet --no-checkout --single-branch --branch develop "$url" "$root/source"
+  git clone --quiet --single-branch --branch develop "$url" "$root/source"
 fi
 cd "$root/source"
 [[ $(git config --local --get remote.origin.url) == "$url" ]]
-if git rev-parse --quiet --verify HEAD >/dev/null && [[ -e .apple-tools-version ]]; then
-  [[ -z $(git status --porcelain) ]] || { echo '検査専用の作業場所に変更があります。' >&2; exit 1; }
-fi
+require_clean
 git fetch --quiet --no-tags origin refs/heads/develop:refs/remotes/origin/develop
 head=$(git rev-parse --verify 'refs/remotes/origin/develop^{commit}')
 git checkout --quiet --detach "$head"
-[[ -z $(git status --porcelain) && -f .apple-tools-version ]]
+require_clean
+[[ -f .apple-tools-version ]]
 # Only use the pinned package. Do not pass credentials or developer overrides into the build.
 unset APPLE_TOOLS_PATH GH_TOKEN GITHUB_TOKEN SIMULATOR_ID
 fingerprint=$(
@@ -46,7 +50,8 @@ env -i PATH="$PATH" HOME="$HOME" USER="$(id -un)" TMPDIR="${TMPDIR:-/tmp}" \
   LANG="${LANG:-en_US.UTF-8}" DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p)}" \
   SIMULATOR_RUNTIME="${SIMULATOR_RUNTIME:-iOS-27-3}" SIMULATOR_MODEL="${SIMULATOR_MODEL:-iPhone 17e}" \
   make check-full > "$run/output.log" 2>&1
-[[ $(git rev-parse HEAD) == "$head" && -z $(git status --porcelain) ]]
+[[ $(git rev-parse HEAD) == "$head" ]]
+require_clean
 printf '%s\n' "$fingerprint" > "$run/success"
 cp "$run/success" "$root/running/success"
 mv "$root/running/success" "$root/success"

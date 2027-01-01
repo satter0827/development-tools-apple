@@ -23,6 +23,12 @@ wait "$second"
 grep -Fx ok "$scratch/left"
 grep -Fx ok "$scratch/right"
 test "$(git -C "$cache/package" rev-parse HEAD)" = "$revision"
-test -z "$(git -C "$cache/package" status --porcelain)"
+changes=$(git -C "$cache/package" status --porcelain)
+test -z "$changes"
+printf 'incomplete index' > "$scratch/index"
+if GIT_INDEX_FILE="$scratch/index" scripts/apple-tools check; then
+  echo 'Unreadable package index was accepted.' >&2
+  exit 1
+fi
 echo modified >> "$cache/package/Package.swift"
 if scripts/apple-tools check; then exit 1; fi

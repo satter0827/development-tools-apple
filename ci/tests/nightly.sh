@@ -27,6 +27,30 @@ export GIT_CONFIG_VALUE_0=https://github.com/example/fixture.git
 run() { bash "$base/ci/nightly.sh" example/fixture "$scratch/state"; }
 run
 run | grep -q '同じ内容'
+checkout=$scratch/state/example/fixture/source
+mv "$checkout/.apple-tools-version" "$scratch/version"
+if run; then exit 1; fi
+mv "$scratch/version" "$checkout/.apple-tools-version"
+export REAL_GIT
+REAL_GIT=$(command -v git)
+cat > "$scratch/bin/git" <<'SCRIPT'
+#!/bin/sh
+if [ "$1" = status ] && [ -n "${REJECT_STATUS:-}" ]; then
+  echo status >> "$HOME/attempts"
+  if [ "$(wc -l < "$HOME/attempts")" -eq "$REJECT_STATUS" ]; then exit 128; fi
+fi
+exec "$REAL_GIT" "$@"
+SCRIPT
+chmod +x "$scratch/bin/git"
+for step in 1 2 3; do
+  : > "$scratch/attempts"
+  if REJECT_STATUS=$step SIMULATOR_RUNTIME=iOS-18-0 run; then
+    echo "Failed Git status was accepted at step $step." >&2
+    exit 1
+  fi
+  test "$(wc -l < "$scratch/attempts")" -eq "$step"
+  run | grep -q '同じ内容'
+done
 touch fail
 git add fail
 git commit -qm fail

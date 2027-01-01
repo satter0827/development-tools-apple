@@ -10,15 +10,22 @@ struct TestSummary: Decodable {
   struct Warning: Decodable {}
   let result: String
   let totalTestCount, passedTests, failedTests, skippedTests, expectedFailures: Int
-  let runtimeWarnings: [Warning]
+  let runtimeWarnings: [Warning]?
   let devicesAndConfigurations: [Destination]
 
-  func verify(count: Int, configuration: String, platform: String, simulator: String?) throws {
+  func verify(
+    count: Int, configuration: String, platform: String, simulator: String?,
+    checkActionLog: () throws -> Void
+  ) throws {
     try require(
       count > 0 && totalTestCount == count && passedTests == count && result == "Passed"
-        && failedTests == 0 && skippedTests == 0 && expectedFailures == 0
-        && runtimeWarnings.isEmpty,
-      "テストの件数、合否、実行時の警告を確認してください。")
+        && failedTests == 0 && skippedTests == 0 && expectedFailures == 0,
+      "テストの件数と合否を確認してください。")
+    if let runtimeWarnings {
+      try require(runtimeWarnings.isEmpty, "テスト実行時の警告を確認してください。")
+    } else {
+      try checkActionLog()
+    }
     guard devicesAndConfigurations.count == 1, let target = devicesAndConfigurations.first,
       !configuration.isEmpty, target.testPlanConfiguration.configurationName == configuration,
       !platform.isEmpty, target.device.platform == platform, !target.device.deviceId.isEmpty
@@ -26,6 +33,30 @@ struct TestSummary: Decodable {
     if platform == "iOS Simulator", let simulator {
       try require(target.device.deviceId == simulator, "選択したシミュレータの結果を指定してください。")
     }
+  }
+}
+
+// Xcode 26.3 omits runtimeWarnings. Its schema output cannot be decoded as JSON.
+struct TestAction: Decodable {
+  struct Message: Decodable { let type: String }
+  let result: String?
+  let messages: [Message]
+  let subsections: [TestAction]
+
+  private var clean: Bool {
+    (result == nil || result == "succeeded") && messages.allSatisfy { $0.type == "notice" }
+      && subsections.allSatisfy(\.clean)
+  }
+
+  static func verify(summary: Data, version: Data, log: () throws -> Data) throws {
+    let report = try JSONSerialization.jsonObject(with: summary) as? [String: Any]
+    let release = String(decoding: version, as: UTF8.self).split(whereSeparator: \.isNewline).first
+    guard release == "Xcode 26.3", let report, report["runtimeWarnings"] == nil
+    else { throw Failure("テスト結果に実行時の警告欄がありません。") }
+    let action = try JSONDecoder().decode(Self.self, from: log())
+    try require(
+      action.result == "succeeded" && !action.subsections.isEmpty && action.clean,
+      "テストの実行ログに警告があるか、合格を確認できません。")
   }
 }
 

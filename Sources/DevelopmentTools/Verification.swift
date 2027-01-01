@@ -36,7 +36,7 @@ struct TestSummary: Decodable {
   }
 }
 
-// Older xcresulttool versions report diagnostics in the action log only.
+// Xcode 26.3 omits runtimeWarnings. Its schema output cannot be decoded as JSON.
 struct TestAction: Decodable {
   struct Message: Decodable { let type: String }
   let result: String?
@@ -48,14 +48,10 @@ struct TestAction: Decodable {
       && subsections.allSatisfy(\.clean)
   }
 
-  static func verify(summary: Data, schema: Data, log: () throws -> Data) throws {
+  static func verify(summary: Data, version: Data, log: () throws -> Data) throws {
     let report = try JSONSerialization.jsonObject(with: summary) as? [String: Any]
-    let format = try JSONSerialization.jsonObject(with: schema) as? [String: Any]
-    let schemas = format?["schemas"] as? [String: Any]
-    let definition = schemas?["Summary"] as? [String: Any]
-    guard let fields = definition?["properties"] as? [String: Any],
-      fields["totalTestCount"] != nil, fields["runtimeWarnings"] == nil,
-      let report, report["runtimeWarnings"] == nil
+    let release = String(decoding: version, as: UTF8.self).split(whereSeparator: \.isNewline).first
+    guard release == "Xcode 26.3", let report, report["runtimeWarnings"] == nil
     else { throw Failure("テスト結果に実行時の警告欄がありません。") }
     let action = try JSONDecoder().decode(Self.self, from: log())
     try require(

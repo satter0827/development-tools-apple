@@ -79,7 +79,7 @@ enum Command {
         simulator: ProcessInfo.processInfo.environment["SIMULATOR_ID"]
       ) {
         try TestAction.verify(
-          summary: summary, schema: read(results + ["summary", "--schema"])
+          summary: summary, version: read(["xcodebuild", "-version"])
         ) {
           try read(get + ["log", "--type", "action"] + path)
         }

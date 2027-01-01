@@ -94,16 +94,16 @@ private let summaryJSON = """
   let legacy = Data(
     String(decoding: summary, as: UTF8.self)
       .replacingOccurrences(of: #""runtimeWarnings":[],"#, with: "").utf8)
-  let schema = #"{"schemas":{"Summary":{"properties":{"totalTestCount":{}}}}}"#
+  let previous = "Xcode 26.3\nBuild version 17C529\n"
   let log = """
     {"result":"succeeded","messages":[],"subsections":[
       {"messages":[{"type":"notice"}],"subsections":[]}]}
     """
-  func run(_ report: Data, format: String, action: String) throws -> Int32 {
+  func run(_ report: Data, version: String, action: String) throws -> Int32 {
     try Command.run(
       args,
       read: { command in
-        if command.last == "--schema" { return Data(format.utf8) }
+        if command == ["xcodebuild", "-version"] { return Data(version.utf8) }
         if command[3] == "log" {
           #expect(command.suffix(4) == ["--type", "action", "--path", args[1]])
           return Data(action.utf8)
@@ -111,22 +111,20 @@ private let summaryJSON = """
         return command[4] == "tests" ? data : report
       })
   }
-  #expect(try run(legacy, format: schema, action: log) == 0)
-  let current =
-    #"{"schemas":{"Summary":{"properties":{"totalTestCount":{},"runtimeWarnings":{}}}}}"#
-  for format in [current, "{}", "broken"] {
-    #expect(throws: (any Error).self) { try run(legacy, format: format, action: log) }
+  #expect(try run(legacy, version: previous, action: log) == 0)
+  for version in ["Xcode 27.3", "Xcode 26.30", "Xcode 26.6", "", "invalid"] {
+    #expect(throws: Failure.self) { try run(legacy, version: version, action: log) }
   }
   let null = Data(
     String(decoding: summary, as: UTF8.self).replacingOccurrences(of: "[]", with: "null").utf8)
-  #expect(throws: Failure.self) { try run(null, format: schema, action: log) }
+  #expect(throws: Failure.self) { try run(null, version: previous, action: log) }
   for bad in [
     "{}", "invalid", #"{"result":"succeeded","messages":[],"subsections":[]}"#,
     log.replacingOccurrences(of: "succeeded", with: "failed"),
     log.replacingOccurrences(of: "notice", with: "warning"),
     log.replacingOccurrences(of: "notice", with: "error"),
   ] {
-    #expect(throws: (any Error).self) { try run(legacy, format: schema, action: bad) }
+    #expect(throws: (any Error).self) { try run(legacy, version: previous, action: bad) }
   }
   #expect(throws: Failure.self) { try Command.run(Array(args.prefix(3))) }
   #expect(throws: Failure.self) { try Command.run(["coverage"]) }
